@@ -1,7 +1,7 @@
 name: Atualizar sitemap de anuncios
 on:
   schedule:
-    - cron: '17 5 * * *'   # 02:17 em Brasilia, depois da geracao do XML na Praedium (00:30)
+    - cron: '17 5 * * *'   # 02:17 em Brasilia, depois da geracao dos XMLs na Praedium (00:30)
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,11 +13,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python gerar_sitemap.py
+      - name: Sitemap de anuncios
+        continue-on-error: true
+        run: python gerar_sitemap.py
+      - name: XML do Portal CRECI
+        continue-on-error: true
+        run: python gerar_creci.py
       - name: Salvar se mudou
         run: |
           git config user.name "sitemap-bot"
           git config user.email "sitemap-bot@users.noreply.github.com"
-          git add sitemap-imoveis.xml
-          git diff --cached --quiet || git commit -m "Atualiza sitemap de anuncios"
+          for f in sitemap-imoveis.xml creci.xml; do if [ -f "$f" ]; then git add "$f"; fi; done
+          git diff --cached --quiet || git commit -m "Atualiza sitemap e XML do CRECI"
           git push
