@@ -3,7 +3,9 @@
 Correcoes:
  - acrescenta <UF> (copiado de <Estado>), exigido pelo CRECI;
  - preenche <CategoriaImovel> vazio com "Padrao";
- - remove numero e complemento do endereco (privacidade); mantem rua, bairro e CEP.
+ - remove numero e complemento do endereco (privacidade); mantem rua, bairro e CEP;
+ - traduz tipo/subtipo/categoria para a tabela ZAP antiga do CRECI (Casa Padrao -> Terrea,
+   Sobrado -> Sobrado/Duplex, Cobertura -> Apartamento Padrao/Cobertura, Kitchenette/Studio -> Kitchenette/Conjugados).
 """
 import os, sys, urllib.request, xml.etree.ElementTree as ET
 
@@ -29,6 +31,33 @@ def filho(el, nome):
     return None
 
 
+def _txt(el):
+    return (el.text or "").strip() if el is not None else ""
+
+
+def ajustar_tipo(im):
+    """Traduz tipo/subtipo/categoria para a tabela ZAP (modelo antigo) do Portal CRECI."""
+    tipo, sub, cat = filho(im, "TipoImovel"), filho(im, "SubTipoImovel"), filho(im, "CategoriaImovel")
+    t, s, c = _txt(tipo), _txt(sub), _txt(cat)
+    if cat is None:
+        return
+    if t == "Casa":
+        if s in ("Casa Padrão", "Casa de Condomínio", "Casa de Vila"):
+            if c == "Padrão":
+                cat.text = "Térrea"
+            elif c in ("Sobrado", "Duplex"):
+                cat.text = "Sobrado/Duplex"
+            elif c == "Triplex":
+                cat.text = "Sobrado/Triplex"
+    elif t == "Apartamento" and sub is not None:
+        if s == "Cobertura":
+            sub.text = "Apartamento Padrão"
+            cat.text = {"Duplex": "Cobertura Duplex", "Triplex": "Cobertura Triplex"}.get(c, "Cobertura")
+        elif s in ("Kitchenette/Studio", "Studio", "Kitchenette"):
+            sub.text = "Kitchenette/Conjugados"
+            cat.text = "Padrão"
+
+
 def main(origem=FONTE):
     raiz = ET.fromstring(ler(origem))
     imoveis = list(raiz.iter("Imovel"))
@@ -51,6 +80,7 @@ def main(origem=FONTE):
         if not (cat.text or "").strip():
             cat.text = CATEGORIA_PADRAO
             sem_cat += 1
+        ajustar_tipo(im)
         for nome in ("Numero", "Complemento"):
             el = filho(im, nome)
             if el is not None:
